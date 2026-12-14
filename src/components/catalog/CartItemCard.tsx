@@ -11,13 +11,13 @@ export function CartItemCard({ item }: { item: CartItem }) {
 
   const handleDecrease = () => {
     if (item.quantity > 1) {
-      updateQuantity(item.id, item.quantity - 1);
+      updateQuantity(item, item.quantity - 1);
     }
   };
 
   const handleIncrease = () => {
     if (item.quantity < item.maxQuantity) {
-      updateQuantity(item.id, item.quantity + 1);
+      updateQuantity(item, item.quantity + 1);
     }
   };
 
@@ -27,8 +27,8 @@ export function CartItemCard({ item }: { item: CartItem }) {
       : `/producto/tp/${item.id}`;
 
   return (
-    <div className="flex gap-4 py-4 border-b border-gray-100 last:border-0 bg-white p-4 rounded-xl shadow-sm mb-4">
-      <Link href={href} className="shrink-0 relative w-24 h-24 bg-gray-50 rounded-lg overflow-hidden border border-gray-100">
+    <div className="flex gap-2 sm:gap-4 py-4 border-b border-gray-100 last:border-0 bg-white p-4 rounded-xl shadow-sm mb-4">
+      <Link href={href} className="shrink-0 relative size-16 sm:size-24 bg-gray-50 rounded-lg overflow-hidden border border-gray-100">
         <Image
           src={item.image}
           alt={item.title}
@@ -44,7 +44,7 @@ export function CartItemCard({ item }: { item: CartItem }) {
             {item.title}
           </Link>
           <button
-            onClick={() => removeItem(item.id)}
+            onClick={() => removeItem(item)}
             className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"
             aria-label="Eliminar del carrito"
           >
@@ -57,7 +57,7 @@ export function CartItemCard({ item }: { item: CartItem }) {
             className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
               item.type === "betterware"
                 ? "bg-[#eef4fb] text-[#1a4b8c]"
-                : "bg-[#edf9f5] text-[#019d71]"
+                : "bg-[#edf9f5] text-[#087754]"
             }`}
           >
             {item.type === "betterware" ? "BW" : "Personal"}
@@ -70,6 +70,7 @@ export function CartItemCard({ item }: { item: CartItem }) {
         <div className="flex flex-wrap justify-between items-end mt-auto pt-2 gap-2">
           <div className="flex items-center bg-gray-100 rounded-lg overflow-hidden border border-gray-200 shrink-0">
             <button
+              aria-label="Disminuir cantidad"
               onClick={handleDecrease}
               disabled={item.quantity <= 1}
               className="p-1.5 text-gray-600 hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
@@ -80,6 +81,7 @@ export function CartItemCard({ item }: { item: CartItem }) {
               {item.quantity}
             </span>
             <button
+              aria-label="Aumentar cantidad"
               onClick={handleIncrease}
               disabled={item.quantity >= item.maxQuantity}
               className="p-1.5 text-gray-600 hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"

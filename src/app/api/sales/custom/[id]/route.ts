@@ -23,24 +23,23 @@ export async function PUT(req: Request, context: { params: Promise<{ id: string 
     } 
     
     if (action === "revert") {
-      const sale = await prisma.customSaleRecord.findUnique({ where: { id } })
-      if (!sale || sale.reversed) return NextResponse.json({ error: "Cannot revert" }, { status: 400 })
-      
-      // Restore stock
-      await prisma.customProduct.update({
-        where: { id: sale.customProductId },
-        data: {
-          stock: { increment: sale.quantity },
-          soldCount: { decrement: sale.quantity }
-        }
+      const updated = await prisma.$transaction(async tx => {
+        const result = await tx.customSaleRecord.updateMany({
+          where: { id, reversed: false },
+          data: { reversed: true, reversedAt: new Date() }
+        })
+        if (!result.count) return null
+        const sale = await tx.customSaleRecord.findUniqueOrThrow({ where: { id } })
+        await tx.customProduct.update({
+          where: { id: sale.customProductId },
+          data: {
+            stock: { increment: sale.quantity },
+            soldCount: { decrement: sale.quantity }
+          }
+        })
+        return sale
       })
-      
-      // Mark reversed
-      const updated = await prisma.customSaleRecord.update({
-        where: { id },
-        data: { reversed: true, reversedAt: new Date() }
-      })
-      
+      if (!updated) return NextResponse.json({ error: "Cannot revert" }, { status: 409 })
       return NextResponse.json(updated)
     }
 

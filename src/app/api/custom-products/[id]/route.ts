@@ -2,16 +2,35 @@ import { NextResponse } from "next/server"
 import prisma from "@/lib/prisma"
 import { auth } from "@/lib/auth"
 
+import { customProductSchema } from "@/lib/validations"
+import { z } from "zod"
+
+const editSchema = customProductSchema.extend({
+  stock: z.coerce.number().int().nonnegative().optional(),
+  images: z.array(z.string().url()).optional()
+}).strict()
+const reserveSchema = z.object({ reserve: z.number().int().positive() }).strict()
+
 export async function PUT(req: Request, context: { params: Promise<{ id: string }> }) {
   const session = await auth()
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   try {
     const { id: paramId } = await context.params
     const id = parseInt(paramId)
-    const data = await req.json()
-    
-    if (data.price !== undefined) data.price = Number(data.price)
-    if (data.stock !== undefined) data.stock = Number(data.stock)
+    const input = await req.json()
+    const reservation = reserveSchema.safeParse(input)
+    if (reservation.success) {
+      const { reserve } = reservation.data
+      const result = await prisma.customProduct.updateMany({
+        where: { id, isActive: true, stock: { gte: reserve } },
+        data: { stock: { decrement: reserve }, reservedCount: { increment: reserve } }
+      })
+      if (!result.count) return NextResponse.json({ error: "Stock insuficiente" }, { status: 409 })
+      return NextResponse.json({ success: true })
+    }
+    const edit = editSchema.safeParse(input)
+    if (!edit.success) return NextResponse.json({ error: "Datos inválidos" }, { status: 400 })
+    const data = edit.data
     if (data.category) {
       data.category = data.category.charAt(0).toUpperCase() + data.category.slice(1).toLowerCase()
     }

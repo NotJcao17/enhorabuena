@@ -14,8 +14,8 @@ body.theme-betterware {
 }
 
 body.theme-tienda {
-  --color-primary: #019d71;
-  --color-primary-hover: #017d5a;
+  --color-primary: #087754;
+  --color-primary-hover: #056245;
   --color-accent: #01c38c;
   --color-surface-tint: #edf9f5;
 }
@@ -27,7 +27,7 @@ body.theme-tienda {
   --color-primary-hover: var(--color-primary-hover);
   --color-accent: var(--color-accent);
   --color-surface-tint: var(--color-surface-tint);
-  --font-sans: var(--font-lato), var(--font-geist-sans);
+  --font-sans: var(--font-lato), var(--font-geist-sans, Arial), sans-serif;
 }
 
 body {

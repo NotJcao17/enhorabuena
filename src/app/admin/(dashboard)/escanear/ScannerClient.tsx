@@ -1,17 +1,17 @@
 "use client"
 
-import { useEffect, useState, useRef } from "react"
+import { useEffect, useEffectEvent, useState, useRef } from "react"
 import { Html5QrcodeScanner } from "html5-qrcode"
 import { Card, CardContent } from "@/components/ui/Card"
 import { Button } from "@/components/ui/Button"
 import { Modal } from "@/components/ui/Modal"
 import { Select } from "@/components/ui/Select"
 import toast from "react-hot-toast"
-import { Check, X, ScanBarcode } from "lucide-react"
+import { Check, X } from "lucide-react"
 
 export function ScannerClient() {
   const [locations, setLocations] = useState<{id: number, name: string}[]>([])
-  const [scannedProduct, setScannedProduct] = useState<any>(null)
+  const [scannedProduct, setScannedProduct] = useState<{sku: string; title: string; images: {src: string}[]; priceBetterware: string} | null>(null)
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [locationId, setLocationId] = useState(() => {
     // Persist location selection
@@ -22,39 +22,22 @@ export function ScannerClient() {
   })
   const [sessionCount, setSessionCount] = useState(0)
   const [scannerError, setScannerError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const processing = useRef(false)
   const scannerRef = useRef<Html5QrcodeScanner | null>(null)
 
   useEffect(() => {
-    fetch("/api/locations").then(r => r.json()).then(setLocations)
-  }, [])
-
-  useEffect(() => {
-    if (!scannerRef.current) {
-      try {
-        const scanner = new Html5QrcodeScanner(
-          "reader", 
-          { fps: 10, qrbox: { width: 250, height: 100 } }, 
-          false
-        )
-        scannerRef.current = scanner
-        scanner.render(onScanSuccess, onScanFailure)
-      } catch (err: any) {
-        setScannerError("No se pudo iniciar la cámara. Asegúrate de tener permisos o usa el registro manual.")
-      }
-    }
-
-    return () => {
-      if (scannerRef.current) {
-        scannerRef.current.clear().catch(() => {})
-      }
-    }
+    fetch("/api/locations").then(async r => {
+      if (!r.ok) throw new Error()
+      setLocations(await r.json())
+    }).catch(() => toast.error("No se pudieron cargar las ubicaciones"))
   }, [])
 
   const playBeep = () => {
     try {
       const audio = new Audio('/beep.mp3')
       audio.play().catch(() => {})
-    } catch (e) {
+    } catch {
       // Ignorar
     }
   }
@@ -63,10 +46,11 @@ export function ScannerClient() {
     if (navigator.vibrate) navigator.vibrate(200)
   }
 
-  async function onScanSuccess(decodedText: string) {
+  const onScanSuccess = useEffectEvent(async (decodedText: string) => {
     // Only process 5-digit strings that look like SKUs
     if (decodedText.length === 5 && /^\d+$/.test(decodedText)) {
-      if (isModalOpen) return // Don't process if a modal is already open
+      if (processing.current) return
+      processing.current = true
 
       playBeep()
       vibrate()
@@ -93,26 +77,41 @@ export function ScannerClient() {
         resumeScanner()
       }
     }
+  })
+
+  function resumeScanner() {
+    processing.current = false
+    scannerRef.current?.resume()
   }
 
-  function onScanFailure(error: any) {
-    // Ignore frequent scan failures (e.g. no code detected yet)
-  }
-
-  const resumeScanner = () => {
-    if (scannerRef.current) {
-      scannerRef.current.resume()
+  useEffect(() => {
+    // Wait for the reader to mount and skip cancelled Strict Mode setups.
+    const frame = requestAnimationFrame(() => {
+      try {
+        const scanner = new Html5QrcodeScanner(
+          "reader", { fps: 10, qrbox: { width: 250, height: 100 } }, false
+        )
+        scannerRef.current = scanner
+        scanner.render(text => void onScanSuccess(text), () => {})
+      } catch {
+        setScannerError("No se pudo iniciar la cámara. Revisa los permisos o usa el registro manual.")
+      }
+    })
+    return () => {
+      cancelAnimationFrame(frame)
+      const scanner = scannerRef.current
+      scannerRef.current = null
+      scanner?.clear().catch(() => {})
     }
-  }
+  }, [])
 
   const handleConfirm = async () => {
-    if (!scannedProduct) return
+    if (!scannedProduct || saving) return
+    setSaving(true)
     const toastId = toast.loading("Registrando producto...")
 
-    // Persist selected location
-    localStorage.setItem('lastLocationId', locationId)
-
     try {
+      localStorage.setItem("lastLocationId", locationId)
       const res = await fetch("/api/inventory", {
         method: "POST",
         body: JSON.stringify({
@@ -131,10 +130,13 @@ export function ScannerClient() {
       resumeScanner()
     } catch {
       toast.error("Error al registrar", { id: toastId })
+    } finally {
+      setSaving(false)
     }
   }
 
   const handleCancel = () => {
+    if (saving) return
     setIsModalOpen(false)
     setScannedProduct(null)
     resumeScanner()
@@ -167,7 +169,7 @@ export function ScannerClient() {
         {scannedProduct && (
           <div className="space-y-6">
             <div className="flex items-center gap-4 p-4 border rounded-lg bg-slate-50">
-              {scannedProduct.images[0] && (
+              {scannedProduct.images?.[0] && (
                 <img src={scannedProduct.images[0].src} alt="" className="w-20 h-20 object-cover rounded-md border bg-white" />
               )}
               <div>
@@ -194,7 +196,7 @@ export function ScannerClient() {
               <Button variant="outline" onClick={handleCancel} className="w-full">
                 <X className="mr-2 h-4 w-4" /> Cancelar
               </Button>
-              <Button onClick={handleConfirm} className="w-full">
+              <Button disabled={saving} onClick={handleConfirm} className="w-full">
                 <Check className="mr-2 h-4 w-4" /> Confirmar
               </Button>
             </div>

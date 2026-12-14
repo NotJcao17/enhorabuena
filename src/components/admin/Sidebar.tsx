@@ -12,6 +12,7 @@ import {
   History, 
   MapPin, 
   Settings,
+  ShoppingBag,
   LogOut
 } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -68,7 +69,15 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
         })}
       </nav>
       
-      <div className="p-4 border-t border-slate-200">
+      <div className="space-y-2 p-4 border-t border-slate-200">
+        <Link
+          href="/"
+          onClick={onClose}
+          className="flex min-h-11 items-center rounded-md bg-blue-50 px-3 text-sm font-bold text-[#12375e] transition-colors hover:bg-blue-100"
+        >
+          <ShoppingBag className="mr-3 h-5 w-5" />
+          Volver al catálogo
+        </Link>
         <button
           onClick={() => signOut({ callbackUrl: "/admin/login" })}
           className="flex w-full items-center px-3 py-2 text-sm font-medium text-slate-600 rounded-md hover:bg-red-50 hover:text-red-600 transition-colors group"

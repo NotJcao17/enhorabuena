@@ -20,6 +20,13 @@ export type CustomCatalogItem = {
   stock: number;
 };
 
+function betterwareImages(images: Prisma.JsonValue) {
+  if (!Array.isArray(images)) return [];
+  return images.filter((image): image is { src: string } =>
+    !!image && typeof image === "object" && "src" in image && typeof image.src === "string" && !!image.src
+  );
+}
+
 // Helper for price calculation
 function calculateBwPrice(
   unitCustomPrice: Prisma.Decimal | null,
@@ -70,7 +77,7 @@ export async function getAvailableBetterwareProducts(): Promise<BetterwareCatalo
 
   const result: BetterwareCatalogItem[] = [];
 
-  grouped.forEach((productUnits, productId) => {
+  grouped.forEach((productUnits) => {
     const product = productUnits[0].catalogProduct;
     // Tomamos el precio de la primera unidad. (Podríamos buscar el mínimo si varían, pero asumimos consistencia)
     const priceData = calculateBwPrice(
@@ -79,10 +86,7 @@ export async function getAvailableBetterwareProducts(): Promise<BetterwareCatalo
       product.compareAtPrice
     );
 
-    let imageUrl = "/placeholder.jpg";
-    if (product.images && Array.isArray(product.images) && product.images.length > 0) {
-      imageUrl = (product.images[0] as any).src || imageUrl;
-    }
+    const imageUrl = betterwareImages(product.images)[0]?.src ?? "/placeholder.svg";
 
     result.push({
       sku: product.sku,
@@ -109,7 +113,7 @@ export async function getAvailableCustomProducts(): Promise<CustomCatalogItem[]>
   });
 
   return products.map((p) => {
-    let imageUrl = "/placeholder.jpg";
+    let imageUrl = "/placeholder.svg";
     if (p.images && Array.isArray(p.images) && p.images.length > 0) {
       imageUrl = p.images[0] as string;
     }
@@ -152,7 +156,7 @@ export async function getBetterwareProductDetails(sku: string) {
     price: priceData.price,
     originalPrice: priceData.originalPrice,
     stock: units.length,
-    images: Array.isArray(product.images) ? product.images as any[] : [],
+    images: betterwareImages(product.images),
   };
 }
 

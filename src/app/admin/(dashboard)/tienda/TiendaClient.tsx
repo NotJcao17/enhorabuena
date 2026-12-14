@@ -51,19 +51,27 @@ export function TiendaClient() {
   const [actionPrice, setActionPrice] = useState("")
   const [sellSource, setSellSource] = useState<"available" | "reserved">("available")
 
-  const fetchProducts = async () => {
-    try {
-      const res = await fetch("/api/custom-products")
-      const data = await res.json()
-      setProducts(data.filter((p: any) => p.isActive))
-    } catch {
-      toast.error("Error al cargar productos")
-    } finally {
-      setLoading(false)
-    }
-  }
+  const [revision, setRevision] = useState(0)
+  const refresh = () => setRevision(previous => previous + 1)
 
-  useEffect(() => { fetchProducts() }, [])
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    async function load() {
+      try {
+        const res = await fetch("/api/custom-products", { signal })
+        if (!res.ok) throw new Error()
+        const data = await res.json()
+        setProducts(data.filter((p: CustomProduct) => p.isActive))
+      } catch {
+        if (!signal.aborted) toast.error("Error al cargar productos")
+      } finally {
+        if (!signal.aborted) setLoading(false)
+      }
+    }
+    void load()
+    return () => controller.abort()
+  }, [revision])
 
   const resetForm = () => {
     setEditingId(null)
@@ -76,7 +84,27 @@ export function TiendaClient() {
     setImages([])
   }
 
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const [saving, setSaving] = useState(false)
+  const busy = saving || isUploading
+
+  function editProduct(p: CustomProduct) {
+    setEditingId(p.id)
+    setName(p.name)
+    setDescription(p.description || "")
+    setPrice(p.price)
+    setStock(p.stock.toString())
+    setCategory(p.category || "")
+    if (p.category && !existingCategories.includes(p.category)) {
+      setIsNewCategory(true)
+    } else {
+      setIsNewCategory(false)
+    }
+    setImages(p.images ?? [])
+    setIsFormOpen(true)
+    setActionMenuId(null)
+  }
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, index?: number) => {
     if (!e.target.files || e.target.files.length === 0) return
     const file = e.target.files[0]
     
@@ -89,7 +117,7 @@ export function TiendaClient() {
       const res = await fetch("/api/upload", { method: "POST", body: formData })
       if (!res.ok) throw new Error()
       const data = await res.json()
-      setImages(prev => [...prev, data.url])
+      setImages(prev => index === undefined ? [...prev, data.url] : prev.map((url, i) => i === index ? data.url : url))
       toast.success("Imagen subida", { id: toastId })
     } catch {
       toast.error("Error al subir", { id: toastId })
@@ -101,9 +129,14 @@ export function TiendaClient() {
 
   const handleSaveProduct = async () => {
     if (!name || !price) return toast.error("Nombre y precio requeridos")
+    if (!stock || !Number.isInteger(Number(stock)) || Number(stock) < 0) return toast.error("Revisa las existencias")
+    setSaving(true)
     const toastId = toast.loading("Guardando...")
     
-    const data = { name, description, price, stock, category, images }
+    const original = products.find(p => p.id === editingId)
+    const data = { name, description, price, category, images,
+      ...(original?.stock === Number(stock) ? {} : { stock })
+    }
     
     try {
       const method = editingId ? "PUT" : "POST"
@@ -112,9 +145,11 @@ export function TiendaClient() {
       if (!res.ok) throw new Error()
       toast.success("Producto guardado", { id: toastId })
       setIsFormOpen(false)
-      fetchProducts()
+      refresh()
     } catch {
       toast.error("Error al guardar", { id: toastId })
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -125,7 +160,7 @@ export function TiendaClient() {
       const res = await fetch(`/api/custom-products/${id}`, { method: "DELETE" })
       if (!res.ok) throw new Error()
       toast.success("Eliminado", { id: toastId })
-      fetchProducts()
+      refresh()
     } catch {
       toast.error("Error al eliminar", { id: toastId })
     }
@@ -139,7 +174,7 @@ export function TiendaClient() {
       if (!res.ok) throw new Error()
       toast.success("Categoría eliminada", { id: toastId })
       if (filterCategory === categoryName) setFilterCategory("all")
-      fetchProducts()
+      refresh()
     } catch {
       toast.error("Error al eliminar", { id: toastId })
     }
@@ -147,22 +182,21 @@ export function TiendaClient() {
 
   const handleReserve = async () => {
     if (!selectedProduct) return
-    const q = parseInt(actionQuantity)
+    const q = Number(actionQuantity)
+    if (!Number.isInteger(q) || q <= 0) return toast.error("Ingresa una cantidad entera positiva")
     if (q > selectedProduct.stock) return toast.error("No hay suficiente stock disponible")
     
     const toastId = toast.loading("Apartando...")
     try {
       const res = await fetch(`/api/custom-products/${selectedProduct.id}`, {
         method: "PUT",
-        body: JSON.stringify({ 
-          stock: selectedProduct.stock - q,
-          reservedCount: selectedProduct.reservedCount + q
-        })
+        body: JSON.stringify({ reserve: q })
       })
+      if (res.status === 409) { refresh(); setActionModal(null); return toast.error("Las existencias cambiaron. Revisa la cantidad.", { id: toastId }) }
       if (!res.ok) throw new Error()
       toast.success("Apartado exitoso", { id: toastId })
       setActionModal(null)
-      fetchProducts()
+      refresh()
     } catch {
       toast.error("Error al apartar", { id: toastId })
     }
@@ -170,7 +204,8 @@ export function TiendaClient() {
 
   const handleSell = async () => {
     if (!selectedProduct) return
-    const q = parseInt(actionQuantity)
+    const q = Number(actionQuantity)
+    if (!Number.isInteger(q) || q <= 0) return toast.error("Ingresa una cantidad entera positiva")
     if (sellSource === "available" && q > selectedProduct.stock) return toast.error("No hay suficiente stock")
     if (sellSource === "reserved" && q > selectedProduct.reservedCount) return toast.error("No hay suficientes apartados")
     
@@ -185,10 +220,11 @@ export function TiendaClient() {
           action: sellSource === 'available' ? 'sell_available' : 'sell_reserved'
         })
       })
+      if (res.status === 409) { refresh(); setActionModal(null); return toast.error("Las existencias cambiaron. Revisa la cantidad.", { id: toastId }) }
       if (!res.ok) throw new Error()
       toast.success("Venta registrada", { id: toastId })
       setActionModal(null)
-      fetchProducts()
+      refresh()
     } catch {
       toast.error("Error al vender", { id: toastId })
     }
@@ -264,12 +300,12 @@ export function TiendaClient() {
                   <tr key={p.id} className="hover:bg-slate-50">
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-3">
-                        {p.images[0] ? (
+                        {p.images?.[0] ? (
                           <img src={p.images[0]} alt="" className="w-10 h-10 object-cover rounded-md border" />
                         ) : (
                           <div className="w-10 h-10 bg-slate-100 rounded-md border flex items-center justify-center text-xs text-slate-400">IMG</div>
                         )}
-                        <span className="font-medium text-slate-900">{p.name}</span>
+                        <button className="text-left font-medium text-slate-900 underline underline-offset-4" onClick={() => editProduct(p)}>{p.name}</button>
                       </div>
                     </td>
                     <td className="px-6 py-4 text-slate-500">{p.category || "—"}</td>
@@ -303,7 +339,7 @@ export function TiendaClient() {
         </div>
       </CardContent>
 
-      <Modal isOpen={isFormOpen} onClose={() => setIsFormOpen(false)} title={editingId ? "Editar Producto" : "Nuevo Producto Personal"} className="sm:max-w-2xl">
+      <Modal isOpen={isFormOpen} onClose={() => !busy && setIsFormOpen(false)} title={editingId ? "Editar Producto" : "Nuevo Producto Personal"} className="max-h-[95dvh] overflow-y-auto sm:max-w-2xl">
         <div className="grid grid-cols-2 gap-4">
           <div className="space-y-2 col-span-2 sm:col-span-1">
             <label className="text-sm font-medium">Nombre</label>
@@ -325,6 +361,7 @@ export function TiendaClient() {
                   value={category} 
                   onChange={(e) => setCategory(e.target.value)}
                 >
+                  <option value="">Sin categoría</option>
                   {existingCategories.map(c => (
                     <option key={c} value={c}>{c}</option>
                   ))}
@@ -338,7 +375,7 @@ export function TiendaClient() {
             <Input type="number" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="0.00" />
           </div>
           <div className="space-y-2 col-span-2 sm:col-span-1">
-            <label className="text-sm font-medium">Stock Inicial</label>
+            <label className="text-sm font-medium">{editingId ? "Existencias disponibles" : "Stock inicial"}</label>
             <Input type="number" value={stock} onChange={(e) => setStock(e.target.value)} min="0" />
           </div>
           <div className="space-y-2 col-span-2">
@@ -346,35 +383,40 @@ export function TiendaClient() {
             <Textarea value={description} onChange={(e) => setDescription(e.target.value)} />
           </div>
           <div className="space-y-2 col-span-2 border rounded-md p-4 bg-slate-50">
-            <label className="text-sm font-medium flex items-center justify-between">
-              Imágenes
-              <label className="cursor-pointer bg-white border px-3 py-1.5 rounded text-sm hover:bg-slate-100 flex items-center gap-2">
-                <UploadCloud className="w-4 h-4" /> Subir Imagen
-                <input type="file" className="hidden" accept="image/*" onChange={handleFileUpload} disabled={isUploading} />
+            <div className="flex items-center justify-between text-sm font-bold">
+              Fotos
+              <label className="flex cursor-pointer items-center gap-2 rounded border bg-white p-2 focus-within:ring-2">
+                <UploadCloud size={16} /> Agregar foto
+                <input type="file" className="sr-only" accept="image/*" onChange={e => handleFileUpload(e)} disabled={busy} />
               </label>
-            </label>
-            <div className="flex gap-2 flex-wrap mt-3">
-              {images.map((url, i) => (
-                <div key={i} className="relative group">
-                  <img src={url} alt="" className="w-20 h-20 object-cover border rounded bg-white" />
-                  <button 
-                    onClick={() => setImages(images.filter((_, idx) => idx !== i))}
-                    className="absolute top-1 right-1 bg-red-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs opacity-0 group-hover:opacity-100"
-                  >×</button>
-                </div>
-              ))}
-              {images.length === 0 && <p className="text-xs text-slate-500">No hay imágenes. El producto se verá mejor con una.</p>}
             </div>
+            {images.map((url, i) => (
+              <div key={i} className="flex items-center gap-3 border-t pt-2 text-sm">
+                <img src={url} alt={`Foto ${i + 1}`} className="size-16 rounded object-cover" />
+                <div className="flex flex-wrap items-center gap-x-3">
+                  {i === 0 ? <strong>Portada</strong> :
+                    <button disabled={busy} className="min-h-10 underline"
+                      onClick={() => setImages([url, ...images.filter((_, j) => j !== i)])}>Usar de portada</button>}
+                  <label className="cursor-pointer py-3 font-bold text-blue-800 focus-within:ring-2">
+                    Cambiar
+                    <input type="file" className="sr-only" accept="image/*" disabled={busy} onChange={e => handleFileUpload(e, i)} />
+                  </label>
+                  <button disabled={busy} className="min-h-10 text-red-700"
+                    onClick={() => setImages(images.filter((_, j) => j !== i))}>Quitar</button>
+                </div>
+              </div>
+            ))}
+            <p className="text-xs text-slate-600">Guarda el producto para aplicar los cambios.</p>
           </div>
         </div>
         <div className="mt-6 flex justify-end">
-          <Button onClick={handleSaveProduct}>Guardar Producto</Button>
+          <Button disabled={busy} onClick={handleSaveProduct}>{isUploading ? "Subiendo foto…" : "Guardar Producto"}</Button>
         </div>
       </Modal>
 
       <Modal isOpen={isCategoryModalOpen} onClose={() => setIsCategoryModalOpen(false)} title="Administrar Categorías">
         <div className="space-y-4">
-          <p className="text-sm text-slate-600">Aquí puedes eliminar las categorías que ya no necesites. Los productos asociados quedarán "Sin categoría".</p>
+          <p className="text-sm text-slate-600">Aquí puedes eliminar las categorías que ya no necesites. Los productos asociados quedarán sin categoría.</p>
           {existingCategories.length === 0 ? (
             <p className="text-sm text-slate-500 italic">No hay categorías registradas.</p>
           ) : (
@@ -429,20 +471,7 @@ export function TiendaClient() {
                 <Button variant="outline" className="w-full justify-start h-12" onClick={() => { setSelectedProduct(p); setActionQuantity("1"); setActionPrice(""); setSellSource("reserved"); setActionModal("sell"); setActionMenuId(null); }}>Vender Apartado</Button>
               )}
               <Button variant="outline" className="w-full justify-start h-12" onClick={() => {
-                setEditingId(p.id)
-                setName(p.name)
-                setDescription(p.description || "")
-                setPrice(p.price)
-                setStock(p.stock.toString())
-                setCategory(p.category || "")
-                if (p.category && !existingCategories.includes(p.category)) {
-                  setIsNewCategory(true)
-                } else {
-                  setIsNewCategory(false)
-                }
-                setImages(p.images)
-                setIsFormOpen(true)
-                setActionMenuId(null)
+                editProduct(p)
               }}>Editar Producto</Button>
               <Button variant="outline" className="w-full justify-start h-12 text-red-600 border-red-200 hover:text-red-700 hover:bg-red-50" onClick={() => { handleDelete(p.id); setActionMenuId(null); }}>Eliminar Producto</Button>
             </div>

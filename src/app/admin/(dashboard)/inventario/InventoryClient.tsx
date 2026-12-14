@@ -47,24 +47,32 @@ export function InventoryClient() {
   const [newLocationId, setNewLocationId] = useState("")
   const [customPrice, setCustomPrice] = useState("")
 
-  const fetchData = async () => {
-    try {
-      const [unitsRes, locsRes] = await Promise.all([
-        fetch("/api/inventory"),
-        fetch("/api/locations")
-      ])
-      const unitsData = await unitsRes.json()
-      const locsData = await locsRes.json()
-      setUnits(unitsData)
-      setLocations(locsData)
-    } catch (e) {
-      toast.error("Error al cargar datos")
-    } finally {
-      setLoading(false)
-    }
-  }
+  const [revision, setRevision] = useState(0)
+  const refresh = () => setRevision(previous => previous + 1)
 
-  useEffect(() => { fetchData() }, [])
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    async function load() {
+      try {
+        const [unitsRes, locsRes] = await Promise.all([
+          fetch("/api/inventory", { signal }),
+          fetch("/api/locations", { signal })
+        ])
+        if (!unitsRes.ok || !locsRes.ok) throw new Error()
+        const unitsData = await unitsRes.json()
+        const locsData = await locsRes.json()
+        setUnits(unitsData)
+        setLocations(locsData)
+      } catch {
+        if (!signal.aborted) toast.error("Error al cargar datos")
+      } finally {
+        if (!signal.aborted) setLoading(false)
+      }
+    }
+    void load()
+    return () => controller.abort()
+  }, [revision])
 
   const handleUpdateStatus = async (id: number, newStatus: string) => {
     const toastId = toast.loading("Actualizando estado...")
@@ -75,7 +83,7 @@ export function InventoryClient() {
       })
       if (!res.ok) throw new Error()
       toast.success(`Estado actualizado a ${newStatus}`, { id: toastId })
-      fetchData()
+      refresh()
     } catch {
       toast.error("Error al actualizar", { id: toastId })
     }
@@ -88,7 +96,7 @@ export function InventoryClient() {
       const res = await fetch(`/api/inventory/${id}`, { method: "DELETE" })
       if (!res.ok) throw new Error()
       toast.success("Producto eliminado", { id: toastId })
-      fetchData()
+      refresh()
     } catch {
       toast.error("Error al eliminar", { id: toastId })
     }
@@ -120,7 +128,7 @@ export function InventoryClient() {
       if (!res.ok) throw new Error()
       toast.success("Venta registrada", { id: toastId })
       setActionModal(null)
-      fetchData()
+      refresh()
     } catch {
       toast.error("Error al registrar venta", { id: toastId })
     }
@@ -137,7 +145,7 @@ export function InventoryClient() {
       if (!res.ok) throw new Error()
       toast.success("Ubicación cambiada", { id: toastId })
       setActionModal(null)
-      fetchData()
+      refresh()
     } catch {
       toast.error("Error al cambiar ubicación", { id: toastId })
     }
@@ -154,7 +162,7 @@ export function InventoryClient() {
       if (!res.ok) throw new Error()
       toast.success("Precio actualizado", { id: toastId })
       setActionModal(null)
-      fetchData()
+      refresh()
     } catch {
       toast.error("Error al actualizar precio", { id: toastId })
     }

@@ -14,6 +14,7 @@ export function Header({ lastSync, onMenuClick }: { lastSync: Date | null, onMen
       <div className="flex items-center gap-3">
         <button 
           onClick={onMenuClick}
+          aria-label="Abrir menú"
           className="p-2 -ml-2 rounded-md hover:bg-slate-100 text-slate-600 md:hidden"
         >
           <Menu className="w-5 h-5" />

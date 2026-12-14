@@ -2,11 +2,11 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, ShoppingBag, MessageCircle } from "lucide-react";
+import { ArrowLeft, ShoppingBag } from "lucide-react";
 import { useCartStore } from "@/store/cartStore";
 import { CartItemCard } from "./CartItemCard";
 import { formatCurrency } from "@/lib/utils";
-import { CartoonButton } from "@/components/ui/CartoonButton";
+import { WhatsAppLinks } from "@/components/catalog/WhatsAppLinks";
 
 interface CartViewProps {
   maruPhone: string;
@@ -48,9 +48,6 @@ export function CartView({ maruPhone, moscoPhone }: CartViewProps) {
 
   const subtotal = items.reduce((acc, item) => acc + item.price * item.quantity, 0);
 
-  // Logic for WhatsApp buttons
-  const hasCustomProduct = items.some((item) => item.type === "tienda");
-  
   const generateMessage = () => {
     let msg = "¡Hola! Me interesan estos productos de Enhorabuena:\n\n";
     items.forEach((item) => {
@@ -73,19 +70,19 @@ export function CartView({ maruPhone, moscoPhone }: CartViewProps) {
           <ArrowLeft className="w-5 h-5 mr-1" />
           Volver
         </Link>
-        <h1 className="text-2xl font-black text-gray-900">Tu Carrito</h1>
+        <h1 className="text-2xl font-black text-gray-900">Tu carrito</h1>
       </div>
 
       <div className="flex flex-col gap-4">
         <div className="bg-gray-50/50 rounded-2xl p-2 md:p-6 shadow-sm border border-gray-100">
           {items.map((item) => (
-            <CartItemCard key={item.id} item={item} />
+            <CartItemCard key={item.type + ":" + item.id} item={item} />
           ))}
 
           <div className="mt-6 flex justify-between items-center px-4">
             <button
               onClick={clearCart}
-              className="text-sm font-semibold text-gray-400 hover:text-red-500 transition-colors"
+              className="text-sm font-semibold text-gray-600 hover:text-red-600 transition-colors"
             >
               Vaciar carrito
             </button>
@@ -103,21 +100,7 @@ export function CartView({ maruPhone, moscoPhone }: CartViewProps) {
             Envía tu pedido por WhatsApp para acordar la entrega y el pago.
           </p>
           
-          <CartoonButton
-            href={`https://wa.me/${maruPhone}?text=${wpMessage}`}
-            target="_blank"
-            label={<><MessageCircle className="w-5 h-5" /> Enviar pedido a Maru</>}
-            color="bg-[#25D366] text-white border-[#128C7E]"
-          />
-
-          {!hasCustomProduct && (
-            <CartoonButton
-              href={`https://wa.me/${moscoPhone}?text=${wpMessage}`}
-              target="_blank"
-              label={<><MessageCircle className="w-5 h-5" /> Enviar pedido a Mosco</>}
-              color="bg-[#25D366] text-white border-[#128C7E]"
-            />
-          )}
+          <WhatsAppLinks maru={maruPhone} mosco={moscoPhone} message={wpMessage} order />
         </div>
       </div>
     </div>

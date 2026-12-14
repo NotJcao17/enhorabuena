@@ -1,11 +1,11 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { ChevronLeft, MessageCircle } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import { getBetterwareProductDetails, getStoreConfig } from "@/lib/data/public-catalog";
 import { ImageCarousel } from "@/components/catalog/ImageCarousel";
 import { SanitizedHTML } from "@/components/catalog/SanitizedHTML";
 import { AddToCartButton } from "@/components/catalog/AddToCartButton";
-import { CartoonButton } from "@/components/ui/CartoonButton";
+import { WhatsAppLinks } from "@/components/catalog/WhatsAppLinks";
 import { formatCurrency } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -27,7 +27,7 @@ export default async function BetterwareProductPage({
 
   const imageUrls = product.images.map((img) => img.src).filter(Boolean);
   if (imageUrls.length === 0) {
-    imageUrls.push("/placeholder.jpg");
+    imageUrls.push("/placeholder.svg");
   }
 
   const wpMessage = encodeURIComponent(
@@ -104,20 +104,7 @@ export default async function BetterwareProductPage({
           <div className="mt-auto pt-6 border-t border-gray-100 flex flex-col gap-4">
             <AddToCartButton item={cartItem} />
             
-            <div className="grid grid-cols-2 gap-3 mt-4">
-              <CartoonButton
-                href={`https://wa.me/${config.maru}?text=${wpMessage}`}
-                target="_blank"
-                label={<><MessageCircle className="w-5 h-5" /> Maru</>}
-                color="bg-[#25D366] text-white border-[#128C7E]"
-              />
-              <CartoonButton
-                href={`https://wa.me/${config.mosco}?text=${wpMessage}`}
-                target="_blank"
-                label={<><MessageCircle className="w-5 h-5" /> Mosco</>}
-                color="bg-[#25D366] text-white border-[#128C7E]"
-              />
-            </div>
+            <WhatsAppLinks maru={config.maru} mosco={config.mosco} message={wpMessage} />
           </div>
         </div>
       </div>

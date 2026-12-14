@@ -1,75 +1,40 @@
 "use client";
 
-import { useState } from "react";
-import { ShoppingCart, Check, Plus, Minus } from "lucide-react";
-import { useCartStore, CartItem } from "@/store/cartStore";
-import { CartoonButton } from "@/components/ui/CartoonButton";
-import toast from "react-hot-toast";
+import { Minus, Plus, ShoppingCart } from "lucide-react";
+import { sameProduct, useCartStore, type CartItem } from "@/store/cartStore";
+import { useSyncExternalStore } from "react";
 
-interface AddToCartButtonProps {
+const subscribe = () => () => {};
+
+export function AddToCartButton({ item, compact = false }: {
   item: Omit<CartItem, "quantity">;
-}
+  compact?: boolean;
+}) {
+  const mounted = useSyncExternalStore(subscribe, () => true, () => false);
+  const current = useCartStore(s => s.items.find(i => sameProduct(i, item)));
+  const quantity = mounted && current ? current.quantity : 0;
+  const { addItem, updateQuantity, removeItem } = useCartStore.getState();
+  const add = () => addItem({ ...item, quantity: 1 });
+  const label = `Agregar ${item.title} al carrito`;
 
-export function AddToCartButton({ item }: AddToCartButtonProps) {
-  const { items, addItem, removeItem, updateQuantity } = useCartStore();
-  
-  const cartItem = items.find((i) => i.id === item.id);
-  const quantity = cartItem?.quantity || 0;
-
-  const handleAdd = (e?: React.MouseEvent) => {
-    if (e) {
-      e.stopPropagation();
-      e.preventDefault();
-    }
-    if (quantity === 0) {
-      addItem({ ...item, quantity: 1 });
-      toast.success("Agregado al carrito", { position: "bottom-center" });
-    } else if (quantity < item.maxQuantity) {
-      updateQuantity(item.id, quantity + 1);
-    } else {
-      toast.error("Stock máximo alcanzado", { position: "bottom-center" });
-    }
-  };
-
-  const handleRemove = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    e.preventDefault();
-    if (quantity > 1) {
-      updateQuantity(item.id, quantity - 1);
-    } else {
-      removeItem(item.id);
-    }
-  };
-
-  if (quantity > 0) {
-    return (
-      <CartoonButton
-        label={
-          <div className="flex items-center gap-4 w-full justify-between px-2">
-            <div role="button" onClick={handleRemove} className="p-2 -ml-2 rounded-lg hover:bg-black/10 transition-colors active:scale-95 cursor-pointer" title="Quitar 1">
-              <Minus className="w-5 h-5" />
-            </div>
-            <span className="text-lg">{quantity} en carrito</span>
-            <div role="button" onClick={handleAdd} className="p-2 -mr-2 rounded-lg hover:bg-black/10 transition-colors active:scale-95 cursor-pointer" title="Agregar 1">
-              <Plus className="w-5 h-5" />
-            </div>
-          </div>
-        }
-        color="bg-emerald-500 text-white border-emerald-600"
-        hasHighlight={false}
-      />
-    );
-  }
+  if (!quantity) return (
+    <button onClick={add} aria-label={label} title={label}
+      className={`flex shrink-0 cursor-pointer items-center justify-center gap-2 bg-primary font-bold text-white hover:bg-primary-hover ${compact ? "size-11 rounded-full" : "h-12 w-full rounded-xl"}`}>
+      {compact ? <Plus /> : <><ShoppingCart size={20} /> Agregar al carrito</>}
+    </button>
+  );
 
   return (
-    <CartoonButton
-      label={
-        <>
-          <ShoppingCart className="w-5 h-5" /> Añadir Al Carrito
-        </>
-      }
-      color="bg-[#ff6c00] text-white border-[#cc5500]"
-      onClick={handleAdd}
-    />
+    <div className="flex h-11 items-center justify-between rounded-full bg-surface-tint font-bold text-primary">
+      <button className="grid size-11 cursor-pointer place-items-center" aria-label={`Quitar una unidad de ${item.title}`}
+        onClick={() => quantity === 1 ? removeItem(item) : updateQuantity(item, quantity - 1)}>
+        <Minus size={18} />
+      </button>
+      <span aria-live="polite">{quantity}{!compact && " en carrito"}</span>
+      <button className="grid size-11 cursor-pointer place-items-center disabled:opacity-40" disabled={quantity >= item.maxQuantity}
+        aria-label={label} onClick={add}>
+        <Plus size={18} />
+      </button>
+    </div>
   );
 }

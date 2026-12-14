@@ -11,42 +11,25 @@ export async function POST(req: Request) {
   try {
     const json = await req.json()
     const { customProductId, quantity, salePrice, action } = saleCustomSchema.parse(json)
-    // action: 'sell_available', 'sell_reserved'
-    
-    const product = await prisma.customProduct.findUnique({ where: { id: customProductId } })
-    if (!product) return NextResponse.json({ error: "Product not found" }, { status: 404 })
-
-    const finalPrice = salePrice || product.price
-
-    // Create the sale record
-    const sale = await prisma.customSaleRecord.create({
-      data: {
-        customProductId,
-        quantity,
-        salePrice: finalPrice,
-        soldAt: new Date()
-      }
+    const reserved = action === "sell_reserved"
+    const sale = await prisma.$transaction(async tx => {
+      const result = await tx.customProduct.updateMany({
+        where: {
+          id: customProductId,
+          isActive: true,
+          ...(reserved ? { reservedCount: { gte: quantity } } : { stock: { gte: quantity } })
+        },
+        data: {
+          ...(reserved ? { reservedCount: { decrement: quantity } } : { stock: { decrement: quantity } }),
+          soldCount: { increment: quantity }
+        }
+      })
+      if (!result.count) return null
+      return tx.customSaleRecord.create({
+        data: { customProductId, quantity, salePrice, soldAt: new Date() }
+      })
     })
-
-    // Update product stock and soldCount
-    if (action === 'sell_available') {
-      await prisma.customProduct.update({
-        where: { id: customProductId },
-        data: {
-          stock: { decrement: quantity },
-          soldCount: { increment: quantity }
-        }
-      })
-    } else if (action === 'sell_reserved') {
-      await prisma.customProduct.update({
-        where: { id: customProductId },
-        data: {
-          reservedCount: { decrement: quantity },
-          soldCount: { increment: quantity }
-        }
-      })
-    }
-
+    if (!sale) return NextResponse.json({ error: "Existencias insuficientes" }, { status: 409 })
     return NextResponse.json(sale)
   } catch (error) {
     if (error instanceof z.ZodError) {

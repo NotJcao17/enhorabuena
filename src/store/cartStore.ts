@@ -14,11 +14,17 @@ export interface CartItem {
   maxQuantity: number;
 }
 
+type CartKey = Pick<CartItem, "type" | "id">;
+
+export function sameProduct(a: CartKey, b: CartKey) {
+  return a.id === b.id && a.type === b.type;
+}
+
 interface CartState {
   items: CartItem[];
   addItem: (item: CartItem) => void;
-  removeItem: (id: string) => void;
-  updateQuantity: (id: string, quantity: number) => void;
+  removeItem: (item: CartKey) => void;
+  updateQuantity: (item: CartKey, quantity: number) => void;
   clearCart: () => void;
 }
 
@@ -28,7 +34,7 @@ export const useCartStore = create<CartState>()(
       items: [],
       addItem: (item) =>
         set((state) => {
-          const existingItem = state.items.find((i) => i.id === item.id);
+          const existingItem = state.items.find((i) => sameProduct(i, item));
           if (existingItem) {
             const newQuantity = Math.min(
               existingItem.quantity + item.quantity,
@@ -36,19 +42,19 @@ export const useCartStore = create<CartState>()(
             );
             return {
               items: state.items.map((i) =>
-                i.id === item.id ? { ...i, quantity: newQuantity } : i
+                sameProduct(i, item) ? { ...item, quantity: newQuantity } : i
               ),
             };
           }
           return { items: [...state.items, item] };
         }),
-      removeItem: (id) =>
+      removeItem: (item) =>
         set((state) => ({
-          items: state.items.filter((i) => i.id !== id),
+          items: state.items.filter((i) => !sameProduct(i, item)),
         })),
-      updateQuantity: (id, quantity) =>
+      updateQuantity: (item, quantity) =>
         set((state) => ({
-          items: state.items.map((i) => (i.id === id ? { ...i, quantity } : i)),
+          items: state.items.map((i) => (sameProduct(i, item) ? { ...i, quantity } : i)),
         })),
       clearCart: () => set({ items: [] }),
     }),
